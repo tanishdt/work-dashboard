@@ -1,0 +1,28 @@
+name: Publish approved Work Dashboard 0.1.0 draft
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-0.1.0.yml']
+permissions:
+  contents: write
+concurrency: work-dashboard-publish-0.1.0
+jobs:
+  publish:
+    if: github.repository == 'tanishdt/work-dashboard' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify and publish the approved draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/releases/477853773"
+          release="$(gh api "$endpoint")"
+          jq -e '.tag_name == "0.1.0" and (.assets | map(.name) | sort) == ["main.js","manifest.json","styles.css"]' <<< "$release"
+          jq -e '(.assets | map(.digest) | sort) == (["sha256:b7dc020adefbd4108c1c183751763ecde94d70a6007a261ecda970969367a295","sha256:8a416aaaf75ed944e4108a565b64d5b65bdc44224c5be9e61f2eb413fca9d7be","sha256:248a2df29b79e74216416fd87f3e9d4e0e563a3d01cdba52afc0c12c20d4b6da"] | sort)' <<< "$release"
+          if jq -e '.draft == true' <<< "$release" >/dev/null; then
+            gh api --method PATCH "$endpoint" -F draft=false -f make_latest=true --jq '.html_url'
+          else
+            jq -r '.html_url' <<< "$release"
+          fi
