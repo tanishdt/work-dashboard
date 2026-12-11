@@ -1,0 +1,18 @@
+{
+	"name": "work-dashboard",
+	"version": "0.1.0",
+	"description": "Obsidian plugin: work time-logging dashboards.",
+	"main": "main.js",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+		"test": "node scripts/test.mjs"
+	},
+	"license": "MIT",
+	"devDependencies": {
+		"@types/node": "^20.11.0",
+		"esbuild": "^0.21.5",
+		"obsidian": "latest",
+		"typescript": "^5.4.5"
+	}
+}
