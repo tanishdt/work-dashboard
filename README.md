@@ -12,6 +12,8 @@ It looks and behaves exactly like its sibling, Study Dashboard, so if you use bo
 
 Jump to [Installation](#installation) (BRAT is the recommended way) or read on for a tour.
 
+If you’re tracking time for clients, see the [worked guide to billable hours by project](https://tools.tanish.digital/blog/obsidian/work-dashboard/track-billable-hours-by-project/). It covers what to check in the session log before you use a CSV export for an invoice.
+
 ---
 
 ## A tour of the dashboard
