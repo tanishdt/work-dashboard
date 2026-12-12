@@ -1232,6 +1232,12 @@ body.is-mobile .wd-tile-edit {
 .wd-task-details-meta { display: grid; grid-template-columns: minmax(8em, auto) minmax(0, 1fr); gap: 8px 14px; margin: 0; }
 .wd-task-details-meta dt { color: var(--text-muted); }
 .wd-task-details-meta dd { margin: 0; overflow-wrap: anywhere; }
-.wd-task-details-note { max-height: 45vh; overflow-y: auto; overflow-wrap: anywhere; }
+/* Avoid Obsidian's default button chrome on the task title. */
+.wd-task .wd-task-link { background: transparent; box-shadow: none; padding: 0; height: auto; text-align: left; }
+.wd-task-note-editor { box-sizing: border-box; display: block; width: 100%; min-height: 6em; max-height: 45vh; resize: vertical; font-family: var(--font-monospace); }
+.wd-task-note-label, .wd-task-note-status { color: var(--text-muted); }
+.wd-task-note-status { min-height: 1.3em; }
+.wd-task-note-actions, .wd-task-note-confirm { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.wd-task-note-confirm p { width: 100%; }
 @media (hover: none) { .wd-task .wd-actions { opacity: 1; } }
 @media (max-width: 385px) { .wd-task-details-meta { grid-template-columns: minmax(6em, auto) minmax(0, 1fr); } }

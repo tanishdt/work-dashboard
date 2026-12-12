@@ -1030,7 +1030,7 @@ export class DashboardBlock extends MarkdownRenderChild {
 		legend.createSpan({ text: "More" });
 	}
 
-	// ----- tasks: every task is a note; click opens it in a new tab, hover previews it -----
+	// ----- tasks: every task is a note; click opens details; hover previews the note -----
 
 	private renderTasks(el: HTMLElement, now: Date): void {
 		const dash = this.plugin.getDashboard(this.dashId);
@@ -1133,18 +1133,12 @@ export class DashboardBlock extends MarkdownRenderChild {
 		});
 
 		const main = row.createDiv("wd-task-main");
-		const link = main.createEl("a", { cls: "wd-task-link", text: t.title, attr: { href: "#", title: "Open note in a new tab" } });
-		link.addEventListener("click", (e) => {
-			e.preventDefault();
-			void this.plugin.openTask(t, true);
+		const link = main.createEl("button", {
+			cls: "wd-task-link",
+			text: t.title,
+			attr: { type: "button", title: "Open task details", "aria-haspopup": "dialog" },
 		});
-		// middle click also opens a new tab
-		link.addEventListener("auxclick", (e) => {
-			if (e.button === 1) {
-				e.preventDefault();
-				void this.plugin.openTask(t, true);
-			}
-		});
+		link.addEventListener("click", () => new TaskDetailsModal(this.plugin, t).open());
 		// the normal Obsidian hover popup, without leaving this page
 		link.addEventListener("mouseover", (e) => {
 			this.plugin.app.workspace.trigger("hover-link", {

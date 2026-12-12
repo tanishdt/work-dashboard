@@ -1,4 +1,4 @@
-import { App, Component, FuzzySuggestModal, getFrontMatterInfo, MarkdownRenderer, Modal, Notice, Setting, TFile, setIcon } from "obsidian";
+import { App, FuzzySuggestModal, getFrontMatterInfo, Modal, Notice, Setting, TFile, setIcon } from "obsidian";
 import type WorkDashboardPlugin from "./main";
 import type { DashboardInfo, Session, StreakCounts, WorkKind, WorkTask } from "./types";
 import { dayKey, formatDuration, sessionMs, timeKey } from "./stats";
@@ -79,9 +79,12 @@ export class ConfirmModal extends Modal {
 	}
 }
 
-/** Show task metadata and the current note body without leaving the dashboard. */
+/** View and edit just the existing task note's Markdown body. */
 export class TaskDetailsModal extends Modal {
-	private markdown: Component | null = null;
+	private editor: HTMLTextAreaElement | null = null;
+	private originalBody: string | null = null;
+	private saving = false;
+	private discardPrompt: HTMLElement | null = null;
 
 	constructor(private plugin: WorkDashboardPlugin, private task: WorkTask) {
 		super(plugin.app);
@@ -98,7 +101,7 @@ export class TaskDetailsModal extends Modal {
 		const meta = this.contentEl.createEl("dl", { cls: "wd-task-details-meta" });
 		const row = (label: string, value: string) => {
 			meta.createEl("dt", { text: label });
-			meta.createEl("dd", { text: value });
+			return meta.createEl("dd", { text: value });
 		};
 		row("Status", t.done ? "Done" : "Open");
 		row("Project", t.project || "No project");
@@ -106,45 +109,140 @@ export class TaskDetailsModal extends Modal {
 		row("Created", format(t.createdAt, t.created));
 		row("Last dashboard update", format(t.updatedAt));
 		row(t.done ? "Completed" : "Last completed", format(t.completedAt, t.doneOn));
-		if (file instanceof TFile && file.stat.mtime > 0 && Number.isFinite(file.stat.mtime)) {
-			row("Note last modified", format(new Date(file.stat.mtime).toISOString()));
+		const noteModified = row("Note last modified", file instanceof TFile && file.stat.mtime > 0 && Number.isFinite(file.stat.mtime)
+			? format(new Date(file.stat.mtime).toISOString()) : "Not recorded");
+
+		const form = this.contentEl.createDiv("wd-task-note-form");
+		form.createEl("h3", { text: "Task note" });
+		const status = form.createEl("p", { cls: "wd-task-note-status", attr: { role: "status" } });
+		if (!(file instanceof TFile)) {
+			status.setText("Task note not found.");
+			new Setting(this.contentEl).addButton((b) => b.setButtonText("Close").onClick(() => this.close()));
+			return;
 		}
-		this.contentEl.createEl("h3", { text: "Task note" });
-		const preview = this.contentEl.createDiv({ cls: "wd-task-details-note", text: "Loading note…" });
-		const a = new Setting(this.contentEl).addButton((b) => b.setButtonText("Close").onClick(() => this.close()));
-		if (file instanceof TFile) {
-			a.addButton((b) => b.setButtonText("Open note").setCta().onClick(() => {
-				this.close();
-				void this.plugin.openTask(t, true);
-			}));
-			const renderer = new Component();
-			renderer.load();
-			this.markdown = renderer;
-			void this.loadNote(file, preview, renderer);
-		} else {
-			preview.setText("Task note not found.");
-		}
+
+		form.createEl("label", { text: "Task note (Markdown)", cls: "wd-task-note-label" }).htmlFor = this.noteEditorId();
+		const input = form.createEl("textarea", {
+			cls: "wd-input wd-task-note-editor",
+			attr: { id: this.noteEditorId(), rows: "8", placeholder: "Add notes, links, or a checklist…" },
+		});
+		input.disabled = true;
+		this.editor = input;
+		const controls = this.contentEl.createDiv("wd-task-note-actions");
+		const close = controls.createEl("button", { text: "Close" });
+		close.addEventListener("click", () => this.close());
+		const openNote = controls.createEl("button", { text: "Open note" });
+		openNote.addEventListener("click", () => this.finish(() => void this.plugin.openTask({ path: file.path }, true)));
+		const save = controls.createEl("button", { text: "Save note", cls: "mod-cta" });
+		const sync = () => { save.disabled = this.saving || this.originalBody === null || !this.hasChanges(); };
+		sync();
+		const saveNote = async () => {
+			if (save.disabled || this.originalBody === null) return;
+			const before = this.originalBody;
+			const draft = input.value;
+			this.saving = true;
+			input.disabled = true;
+			status.setText("Saving note…");
+			sync();
+			const conflict = Error("Task note changed since it was opened.");
+			try {
+				if (this.app.vault.getAbstractFileByPath(file.path) !== file) throw Error("Task note not found.");
+				const result = await this.app.vault.process(file, (raw) => {
+					const info = getFrontMatterInfo(raw);
+					if (!info.exists || raw.slice(info.contentStart) !== before) throw conflict;
+					// Keep all current frontmatter, including edits made by another view.
+					const lineEnding = raw.includes("\r\n") ? "\r\n" : "\n";
+					return raw.slice(0, info.contentStart) + draft.replace(/\n/g, lineEnding);
+				});
+				this.originalBody = result.slice(getFrontMatterInfo(result).contentStart);
+				input.value = this.originalBody;
+				if (file.stat.mtime > 0 && Number.isFinite(file.stat.mtime)) noteModified.setText(format(new Date(file.stat.mtime).toISOString()));
+				status.setText("Note saved.");
+			} catch (error) {
+				status.setText(error === conflict
+					? "The note changed elsewhere. Nothing was overwritten. Copy your draft, then reopen the latest note to merge the edits."
+					: "Couldn't save the note. Your draft is still here.");
+			} finally {
+				this.saving = false;
+				input.disabled = false;
+				sync();
+				input.focus();
+			}
+		};
+
+		input.addEventListener("input", () => {
+			status.setText(this.hasChanges() ? "Unsaved changes" : "");
+			sync();
+		});
+		input.addEventListener("keydown", (e) => {
+			if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+				e.preventDefault();
+				void saveNote();
+			}
+		});
+		save.addEventListener("click", () => void saveNote());
+		status.setText("Loading note…");
+		void this.app.vault.read(file).then((raw) => {
+			if (this.editor !== input) return;
+			const info = getFrontMatterInfo(raw);
+			if (!info.exists) {
+				status.setText("Task note metadata is missing. Open the note to view it.");
+				return;
+			}
+			this.originalBody = raw.slice(info.contentStart);
+			input.value = this.originalBody;
+			input.disabled = false;
+			status.setText("");
+			sync();
+		}, () => {
+			if (this.editor === input) status.setText("Couldn't read the task note.");
+		});
 	}
 
-	private async loadNote(file: TFile, preview: HTMLElement, renderer: Component): Promise<void> {
-		try {
-			const raw = await this.app.vault.cachedRead(file);
-			if (this.markdown !== renderer) return;
-			const text = raw.slice(getFrontMatterInfo(raw).contentStart).trim();
-			if (!text || text === "## Details") return preview.setText("No notes yet.");
-			preview.empty();
-			// A task note may contain a dashboard snippet. Show the code in this
-			// preview rather than mounting an interactive dashboard inside its modal.
-			const markdown = text.replace(/^([ >\t]*(?:`{3,}|~{3,}))work-(?:dashboard|timer|stats|tasks|graph|subjects|split|heatmap|sessions|data)(?=[ \t]*$)/gm, "$1");
-			await MarkdownRenderer.render(this.app, markdown, preview, file.path, renderer);
-		} catch {
-			if (this.markdown === renderer) preview.setText("Couldn't preview the task note.");
+	private editorId?: string;
+	private noteEditorId(): string {
+		return this.editorId ??= "wd-task-note-" + Math.random().toString(36).slice(2);
+	}
+
+	private hasChanges(): boolean {
+		return this.originalBody !== null && !!this.editor && this.editor.value !== this.originalBody.replace(/\r\n?/g, "\n");
+	}
+
+	override close(): void {
+		this.finish();
+	}
+
+	private finish(after?: () => void): void {
+		if (this.saving) return;
+		if (!this.hasChanges()) {
+			super.close();
+			after?.();
+			return;
 		}
+		if (this.discardPrompt) return;
+		const prompt = this.contentEl.createDiv("wd-task-note-confirm");
+		prompt.setAttribute("role", "group");
+		prompt.setAttribute("aria-label", "Unsaved changes");
+		this.discardPrompt = prompt;
+		prompt.createEl("p", { text: "Discard the unsaved changes to this task note?" });
+		const keep = prompt.createEl("button", { text: "Keep editing" });
+		const discard = prompt.createEl("button", { text: "Discard changes", cls: "mod-warning" });
+		keep.addEventListener("click", () => {
+			prompt.remove();
+			this.discardPrompt = null;
+			this.editor?.focus();
+		});
+		discard.addEventListener("click", () => {
+			super.close();
+			after?.();
+		});
+		keep.focus();
 	}
 
 	onClose(): void {
-		this.markdown?.unload();
-		this.markdown = null;
+		this.editor = null;
+		this.originalBody = null;
+		this.discardPrompt = null;
 		this.contentEl.empty();
 	}
 }
