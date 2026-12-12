@@ -1,0 +1,37 @@
+name: Publish Work Dashboard 0.1.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-0.1.1.yml']
+permissions:
+  contents: write
+concurrency: work-dashboard-release-0.1.1
+jobs:
+  release:
+    if: github.repository == 'tanishdt/work-dashboard' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test and build the plugin
+        run: |
+          node -e 'const m=require("./manifest.json"); if(m.id!=="work-dashboard" || m.version!=="0.1.1") process.exit(1)'
+          npm ci
+          npm test
+          node scripts/test-pane-width.cjs
+          npm run build
+          test -s main.js && test -s styles.css
+          sha256sum -c <<'SUM'
+          aa6d02fb63dc0299527b41df0fd17fba3c1d52ed4f7170fa378a5c430593b56a  main.js
+          0930edc452f3e5bd41a2f6b98c1f6694246df1dacba422fa1800fc5aee154761  manifest.json
+          248a2df29b79e74216416fd87f3e9d4e0e563a3d01cdba52afc0c12c20d4b6da  styles.css
+          SUM
+      - name: Publish the BRAT-ready release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view 0.1.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release create 0.1.1 main.js manifest.json styles.css --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Work Dashboard 0.1.1" --latest --notes "Recalculates dashboard width when its pane is resized, when the dashboard moves to another tab or window, and when a monitor change resizes the window. Narrow panes return to natural width. Existing width settings, layouts, and logs are unchanged. Update with BRAT."

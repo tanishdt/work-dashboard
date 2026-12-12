@@ -1,3 +1,4 @@
+import { applyDashboardWidth, watchDashboardWidth } from "./pane-width";
 import { MarkdownRenderChild, setIcon } from "obsidian";
 import type WorkDashboardPlugin from "./main";
 import type { Layout, Section, Session, TaskFilter, WorkKind, WorkTask } from "./types";
@@ -95,7 +96,6 @@ export class DashboardBlock extends MarkdownRenderChild {
 	private animate = true; // grow-in animation on the first draw only
 	private editing = false; // layout editing mode (all-in-one dashboard only)
 	private dragging: Section | null = null;
-	private resizer: ResizeObserver | null = null;
 	private justChanged: Section | null = null; // gets a little "pop" after it is moved or resized
 
 	constructor(
@@ -118,11 +118,12 @@ export class DashboardBlock extends MarkdownRenderChild {
 		this.registerInterval(window.setInterval(() => this.tick(), 1000));
 		this.register(() => window.clearTimeout(this.pending));
 		if (this.full) {
-			const pane = this.containerEl.closest(".view-content") as HTMLElement | null;
-			if (pane && typeof ResizeObserver !== "undefined") {
-				this.resizer = new ResizeObserver(() => this.applyWidth());
-				this.resizer.observe(pane);
-				this.register(() => this.resizer?.disconnect());
+			const width = watchDashboardWidth(this.containerEl, () => this.applyWidth());
+			this.register(() => width.dispose());
+			const workspace = this.plugin.app.workspace;
+			if (typeof workspace.on === "function") {
+				this.registerEvent(workspace.on("layout-change", width.queue));
+				this.registerEvent(workspace.on("resize", width.queue));
 			}
 		}
 	}
@@ -132,22 +133,7 @@ export class DashboardBlock extends MarkdownRenderChild {
 	 * even when Obsidian's readable line width would squeeze it into a narrow column.
 	 */
 	private applyWidth(pct = this.plugin.widthPct(this.dashId)): void {
-		const el = this.containerEl;
-		const pane = el.closest(".view-content") as HTMLElement | null;
-		if (!this.full || !pane) return;
-		el.style.width = "";
-		el.style.marginLeft = "";
-		el.style.marginRight = "";
-		const paneW = pane.clientWidth;
-		if (paneW < 700 || pct >= 100 && paneW < 700) return; // phones and narrow panes: natural width
-		const target = Math.round((paneW * pct) / 100);
-		const paneRect = pane.getBoundingClientRect();
-		const rect = el.getBoundingClientRect();
-		const wantLeft = paneRect.left + (paneW - target) / 2;
-		el.style.width = `${target}px`;
-		el.style.maxWidth = "none";
-		el.style.marginLeft = `${Math.round(wantLeft - rect.left)}px`;
-		el.style.marginRight = "0";
+		if (this.full) applyDashboardWidth(this.containerEl, pct);
 	}
 
 	private schedule(): void {
