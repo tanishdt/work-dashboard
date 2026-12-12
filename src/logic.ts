@@ -271,7 +271,15 @@ export function taskFileName(title: string): string {
 	return clean || "Task";
 }
 
-export function buildTaskContent(t: { dashboardId: string; project: string; due: string; created: string }): string {
+/** Parse only timestamps with an explicit offset, never legacy date-only values. */
+export function taskTimestamp(value: unknown): string {
+	const d = value instanceof Date ? value :
+		typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+			? new Date(value) : null;
+	return d && Number.isFinite(d.getTime()) ? d.toISOString() : "";
+}
+
+export function buildTaskContent(t: { dashboardId: string; project: string; due: string; created: string; createdAt?: string }): string {
 	const q = (v: string): string => JSON.stringify(v);
 	return [
 		"---",
@@ -281,6 +289,7 @@ export function buildTaskContent(t: { dashboardId: string; project: string; due:
 		`project: ${q(t.project)}`,
 		`due: ${q(t.due)}`,
 		`created: ${q(t.created)}`,
+		...(t.createdAt ? [`created_at: ${q(t.createdAt)}`, `updated_at: ${q(t.createdAt)}`] : []),
 		'done: ""',
 		"---",
 		"",
@@ -295,10 +304,10 @@ export function sortTasks(tasks: WorkTask[], filter: TaskFilter): WorkTask[] {
 	const list = tasks.filter((t) => (filter === "all" ? true : filter === "done" ? t.done : !t.done));
 	return [...list].sort((a, b) => {
 		if (a.done !== b.done) return a.done ? 1 : -1;
-		if (a.done) return b.doneOn.localeCompare(a.doneOn) || a.title.localeCompare(b.title);
+		if (a.done) return b.doneOn.localeCompare(a.doneOn) || (b.completedAt ?? "").localeCompare(a.completedAt ?? "") || a.title.localeCompare(b.title);
 		const ad = a.due || "9999-99-99";
 		const bd = b.due || "9999-99-99";
-		return ad.localeCompare(bd) || b.created.localeCompare(a.created) || a.title.localeCompare(b.title);
+		return ad.localeCompare(bd) || b.created.localeCompare(a.created) || (b.createdAt ?? "").localeCompare(a.createdAt ?? "") || a.title.localeCompare(b.title);
 	});
 }
 

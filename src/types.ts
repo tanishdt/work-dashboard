@@ -90,10 +90,14 @@ export interface WorkTask {
 	project: string;
 	/** YYYY-MM-DD or "". */
 	due: string;
-	/** YYYY-MM-DD */
+	/** Legacy YYYY-MM-DD or "". */
 	created: string;
-	/** YYYY-MM-DD or "". */
+	/** Legacy completion day while done. */
 	doneOn: string;
+	/** UTC timestamps with clock time, or "" if the old note did not record one. */
+	createdAt: string;
+	updatedAt: string;
+	completedAt: string;
 }
 
 export type TaskFilter = "open" | "done" | "all";

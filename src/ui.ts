@@ -1,5 +1,5 @@
 import { applyDashboardWidth, watchDashboardWidth } from "./pane-width";
-import { MarkdownRenderChild, setIcon } from "obsidian";
+import { MarkdownRenderChild, Notice, setIcon } from "obsidian";
 import type WorkDashboardPlugin from "./main";
 import type { Layout, Section, Session, TaskFilter, WorkKind, WorkTask } from "./types";
 import { ALL_KINDS, KIND_LABELS, NO_SUBJECT, NO_TASK } from "./types";
@@ -27,7 +27,7 @@ import {
 	weekToDate,
 } from "./stats";
 import { moveSection, moveTo, setSpan, sortTasks, toggleHidden } from "./logic";
-import { ConfirmModal, DataModal, EditSessionModal, PromptModal, StreakModal, SubjectsModal } from "./modals";
+import { ConfirmModal, DataModal, EditSessionModal, PromptModal, StreakModal, SubjectsModal, TaskDetailsModal } from "./modals";
 
 type Range = "week" | "month" | "all";
 type GraphDays = 7 | 14 | 30;
@@ -1041,7 +1041,7 @@ export class DashboardBlock extends MarkdownRenderChild {
 		const card = el.createDiv("wd-card");
 		const head = card.createDiv("wd-card-head");
 		const box = head.createDiv();
-		box.createDiv({ cls: "wd-card-title", text: "Tasks" });
+		box.createDiv({ cls: "wd-card-title", text: "My Tasks" });
 		box.createDiv({
 			cls: "wd-muted",
 			text: all.length ? `${open} open · ${all.length - open} done · each task is a note` : "Each task is a note you can add details to",
@@ -1121,7 +1121,16 @@ export class DashboardBlock extends MarkdownRenderChild {
 			attr: { role: "checkbox", "aria-checked": String(t.done), "aria-label": t.done ? "Mark as open" : "Mark as done" },
 		});
 		setIcon(check, "check");
-		check.addEventListener("click", () => void this.plugin.store.setTaskDone(t, !t.done));
+		check.addEventListener("click", async () => {
+			check.disabled = true;
+			try {
+				await this.plugin.store.setTaskDone(t, !t.done);
+			} catch {
+				new Notice("Couldn't update the task note. Please try again.");
+			} finally {
+				check.disabled = false;
+			}
+		});
 
 		const main = row.createDiv("wd-task-main");
 		const link = main.createEl("a", { cls: "wd-task-link", text: t.title, attr: { href: "#", title: "Open note in a new tab" } });
@@ -1158,6 +1167,12 @@ export class DashboardBlock extends MarkdownRenderChild {
 		if (t.done && t.doneOn) meta.createSpan({ cls: "wd-muted", text: `done ${t.doneOn}` });
 
 		const actions = row.createDiv("wd-actions");
+		const details = actions.createEl("button", {
+			cls: "wd-icon-btn wd-task-details-btn",
+			attr: { "aria-label": `Details for ${t.title}`, title: "Task details", "aria-haspopup": "dialog" },
+		});
+		setIcon(details, "info");
+		details.addEventListener("click", () => new TaskDetailsModal(this.plugin, t).open());
 		const openBtn = actions.createEl("button", { cls: "wd-icon-btn", attr: { "aria-label": "Open note in a new tab" } });
 		setIcon(openBtn, "external-link");
 		openBtn.addEventListener("click", () => void this.plugin.openTask(t, true));

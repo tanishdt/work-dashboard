@@ -7,6 +7,7 @@ import {
 	buildContent,
 	buildTaskContent,
 	taskFileName,
+	taskTimestamp,
 	EditInput,
 	minutesBetween,
 	nextSessionNumber,
@@ -118,8 +119,11 @@ export class SessionStore {
 			done: String(fm.status ?? "").toLowerCase() === "done",
 			project: fm.project ? String(fm.project) : "",
 			due: day(fm.due),
-			created: day(fm.created) || dayKey(new Date(f.stat.ctime)),
+			created: day(fm.created),
 			doneOn: day(fm.done),
+			createdAt: taskTimestamp(fm.created_at),
+			updatedAt: taskTimestamp(fm.updated_at),
+			completedAt: taskTimestamp(fm.completed_at),
 		};
 	}
 
@@ -202,8 +206,9 @@ export class SessionStore {
 		let path = normalizePath(`${folder}/${base}.md`);
 		let n = 2;
 		while (this.app.vault.getAbstractFileByPath(path)) path = normalizePath(`${folder}/${base} ${n++}.md`);
-		const created = dayKey(new Date());
-		await this.app.vault.create(path, buildTaskContent({ dashboardId: dashId, project, due, created }));
+		const now = new Date();
+		const created = dayKey(now), createdAt = now.toISOString();
+		await this.app.vault.create(path, buildTaskContent({ dashboardId: dashId, project, due, created, createdAt }));
 		const task: WorkTask = {
 			path,
 			dashboardId: dashId,
@@ -213,6 +218,9 @@ export class SessionStore {
 			due,
 			created,
 			doneOn: "",
+			createdAt,
+			updatedAt: createdAt,
+			completedAt: "",
 		};
 		this.tasks.set(path, task);
 		this.notify();
@@ -222,14 +230,25 @@ export class SessionStore {
 	async setTaskDone(t: WorkTask, done: boolean): Promise<void> {
 		const file = this.fileFor(t.path);
 		if (!file) throw new Error("Task note not found");
-		const today = dayKey(new Date());
+		const now = new Date();
+		const today = dayKey(now), updatedAt = now.toISOString();
+		const doneOn = done ? today : "";
+		let changed = false;
 		await this.app.fileManager.processFrontMatter(file, (fm) => {
+			if ((String(fm.status ?? "").toLowerCase() === "done") === done) return;
 			fm.status = done ? "done" : "open";
-			fm.done = done ? today : "";
+			fm.done = doneOn;
+			fm.updated_at = updatedAt;
+			if (done) fm.completed_at = updatedAt;
+			changed = true;
 		});
-		t.done = done;
-		t.doneOn = done ? today : "";
-		this.notify();
+		if (changed) {
+			const update = { done, doneOn, updatedAt, ...(done ? { completedAt: updatedAt } : {}) };
+			Object.assign(t, update);
+			const current = this.tasks.get(file.path);
+			if (current) Object.assign(current, update);
+			this.notify();
+		}
 	}
 
 	async removeTask(t: WorkTask): Promise<void> {

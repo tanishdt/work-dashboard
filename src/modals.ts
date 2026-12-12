@@ -1,6 +1,6 @@
-import { App, FuzzySuggestModal, Modal, Notice, Setting, TFile, setIcon } from "obsidian";
+import { App, Component, FuzzySuggestModal, getFrontMatterInfo, MarkdownRenderer, Modal, Notice, Setting, TFile, setIcon } from "obsidian";
 import type WorkDashboardPlugin from "./main";
-import type { DashboardInfo, Session, StreakCounts, WorkKind } from "./types";
+import type { DashboardInfo, Session, StreakCounts, WorkKind, WorkTask } from "./types";
 import { dayKey, formatDuration, sessionMs, timeKey } from "./stats";
 import { sessionsToCsv } from "./logic";
 import { ALL_KINDS, KIND_LABELS, NO_SUBJECT, NO_TASK, STREAK_COUNTS_LABELS } from "./types";
@@ -75,6 +75,76 @@ export class ConfirmModal extends Modal {
 	}
 
 	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/** Show task metadata and the current note body without leaving the dashboard. */
+export class TaskDetailsModal extends Modal {
+	private markdown: Component | null = null;
+
+	constructor(private plugin: WorkDashboardPlugin, private task: WorkTask) {
+		super(plugin.app);
+	}
+
+	onOpen(): void {
+		const t = this.task;
+		this.titleEl.setText(t.title);
+		this.contentEl.addClass("wd-task-details");
+		const file = this.app.vault.getAbstractFileByPath(t.path);
+		const format = (stamp: string, oldDay = ""): string =>
+			stamp ? new Date(stamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" }) :
+				oldDay ? `${oldDay} · time not recorded` : "Not recorded";
+		const meta = this.contentEl.createEl("dl", { cls: "wd-task-details-meta" });
+		const row = (label: string, value: string) => {
+			meta.createEl("dt", { text: label });
+			meta.createEl("dd", { text: value });
+		};
+		row("Status", t.done ? "Done" : "Open");
+		row("Project", t.project || "No project");
+		row("Due date", t.due || "No due date");
+		row("Created", format(t.createdAt, t.created));
+		row("Last dashboard update", format(t.updatedAt));
+		row(t.done ? "Completed" : "Last completed", format(t.completedAt, t.doneOn));
+		if (file instanceof TFile && file.stat.mtime > 0 && Number.isFinite(file.stat.mtime)) {
+			row("Note last modified", format(new Date(file.stat.mtime).toISOString()));
+		}
+		this.contentEl.createEl("h3", { text: "Task note" });
+		const preview = this.contentEl.createDiv({ cls: "wd-task-details-note", text: "Loading note…" });
+		const a = new Setting(this.contentEl).addButton((b) => b.setButtonText("Close").onClick(() => this.close()));
+		if (file instanceof TFile) {
+			a.addButton((b) => b.setButtonText("Open note").setCta().onClick(() => {
+				this.close();
+				void this.plugin.openTask(t, true);
+			}));
+			const renderer = new Component();
+			renderer.load();
+			this.markdown = renderer;
+			void this.loadNote(file, preview, renderer);
+		} else {
+			preview.setText("Task note not found.");
+		}
+	}
+
+	private async loadNote(file: TFile, preview: HTMLElement, renderer: Component): Promise<void> {
+		try {
+			const raw = await this.app.vault.cachedRead(file);
+			if (this.markdown !== renderer) return;
+			const text = raw.slice(getFrontMatterInfo(raw).contentStart).trim();
+			if (!text || text === "## Details") return preview.setText("No notes yet.");
+			preview.empty();
+			// A task note may contain a dashboard snippet. Show the code in this
+			// preview rather than mounting an interactive dashboard inside its modal.
+			const markdown = text.replace(/^([ >\t]*(?:`{3,}|~{3,}))work-(?:dashboard|timer|stats|tasks|graph|subjects|split|heatmap|sessions|data)(?=[ \t]*$)/gm, "$1");
+			await MarkdownRenderer.render(this.app, markdown, preview, file.path, renderer);
+		} catch {
+			if (this.markdown === renderer) preview.setText("Couldn't preview the task note.");
+		}
+	}
+
+	onClose(): void {
+		this.markdown?.unload();
+		this.markdown = null;
 		this.contentEl.empty();
 	}
 }

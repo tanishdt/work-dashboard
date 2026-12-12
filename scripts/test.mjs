@@ -457,4 +457,32 @@ test("task notes: safe file names, frontmatter, sorting", () => {
 	assert.deepEqual(logic.sortTasks(list, "all").map((t) => t.title), ["late", "soon", "nodue", "finished-later", "finished"]);
 });
 
+test("task timestamps keep clock time across time zones without upgrading date-only legacy data", () => {
+	const stamp = "2026-12-12T13:01:02.345Z";
+	assert.equal(logic.taskTimestamp(stamp), stamp);
+	assert.equal(logic.taskTimestamp("2026-12-12T18:31:02.345+05:30"), stamp);
+	assert.equal(logic.taskTimestamp(new Date(stamp)), stamp);
+	assert.equal(logic.taskTimestamp("2026-12-12"), "");
+	assert.equal(logic.taskTimestamp("2026-12-12T13:01:02"), "");
+	assert.equal(logic.taskTimestamp("invalid"), "");
+	const content = logic.buildTaskContent({ dashboardId: "work", project: "", due: "", created: "2026-12-12", createdAt: stamp });
+	assert.ok(content.includes('created: "2026-12-12"'));
+	assert.ok(content.includes('created_at: "' + stamp + '"'));
+	assert.ok(content.includes('updated_at: "' + stamp + '"'));
+	assert.ok(content.includes('done: ""'));
+});
+
+test("same-day task sorting uses exact creation and completion where available", () => {
+	const entry = (title, n, done = false) => ({
+		title, path: title, dashboardId: "work", done, project: "", due: "",
+		created: "2026-12-12", doneOn: done ? "2026-12-12" : "",
+		createdAt: n, updatedAt: n, completedAt: done ? n : "",
+	});
+	const a = "2026-12-12T07:10:00.000Z", b = "2026-12-12T16:12:00.000Z";
+	for (const done of [false, true]) {
+		const list = [entry("A older", a, done), entry("Z newer", b, done), entry("Legacy", "", done)];
+		assert.deepEqual(logic.sortTasks(list, done ? "done" : "open").map(t => t.title), ["Z newer", "A older", "Legacy"]);
+	}
+});
+
 console.log(`\n${passed} passed`);

@@ -33,12 +33,13 @@ The top card is where you log time.
 
 ### Tasks: every task is a note
 
-The **Tasks** card is your work to-do list. Type a task, optionally pick a project and a due date, and press Enter.
+The **My Tasks** card is your work to-do list. Type a task, optionally pick a project and a due date, and press Enter.
 
 - **Each task is a note** in your vault (`Work Logs/<dashboard>/Tasks/`). Add as many details as you like inside it: checklists, links, meeting notes, anything.
 - **Click a task** and its note opens in a **new tab**.
 - **Hover a task** and the usual Obsidian page-preview popup shows what is inside the note, without leaving the dashboard. (It uses the core *Page preview* plugin, so keep that enabled. Under *Page preview* you can also choose whether Ctrl/Cmd must be held for Work Dashboard tasks. By default it isn't.)
 - Tick the circle to mark a task **done** (it stays in the note as `status: "done"`). Switch between **Open**, **Done** and **All**. Open tasks are sorted by due date, and overdue ones are flagged in red.
+- Tap the **info button** to open task details without leaving the dashboard. The pop-up shows status, project, due date, the note contents, when you added the task, the last dashboard status change (or creation for a new task), the last time you checked it off, and when Obsidian last modified the note. Reopening a task keeps its last completion time; ticking it off again records the new time. Old tasks show their saved dates without inventing a time.
 - The command **Add work task** adds one from anywhere. Deleting a task moves its note to the trash. Renaming the note renames the task.
 
 ### Streak rules for work
