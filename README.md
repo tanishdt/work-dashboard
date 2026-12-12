@@ -150,3 +150,5 @@ npm run build   # type-check and bundle main.js
 For a new release, build and test the plugin, match the release tag to the version in `manifest.json` (for example `0.1.0`), and attach `main.js`, `manifest.json`, and `styles.css` to the GitHub release.
 
 MIT licensed.
+
+Maintained by [Tanish Vijay](https://www.tanish.digital/).
