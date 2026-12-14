@@ -1,0 +1,37 @@
+name: Publish Work Dashboard 0.2.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-0.2.0.yml']
+permissions:
+  contents: write
+concurrency: work-dashboard-release-0.2.0
+jobs:
+  release:
+    if: github.repository == 'tanishdt/work-dashboard' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test and build the plugin
+        run: |
+          node -e 'const m=require("./manifest.json"); if(m.id!=="work-dashboard" || m.version!=="0.2.0") process.exit(1)'
+          npm ci
+          npm test
+          node scripts/test-pane-width.cjs
+          npm run build
+          test -s main.js && test -s styles.css
+          sha256sum -c <<'SUM'
+          6e3fe84b97ee1e9802d7b06e927fc72d6356a313b704637214a7b59fd8051f85  main.js
+          d02f47eaa5bd8c1086567f5029ab61f41cece69e07f9d015855a0f28fe7721a5  manifest.json
+          82b46624f19b0b6299dd83397749038a6ef70900b3064d7e1e75528481f6ad80  styles.css
+          SUM
+      - name: Publish the BRAT-ready release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view 0.2.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          gh release create 0.2.0 main.js manifest.json styles.css --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Work Dashboard 0.2.0" --latest --notes "My Tasks now records when tasks are created and completed. Open a task’s details to edit its notes in a pop-up; changes are saved to the same Markdown file. Existing date-only tasks keep their original dates. Update through BRAT."
