@@ -16,6 +16,12 @@ If you’re tracking time for clients, see the [worked guide to billable hours b
 
 ---
 
+## Latest release
+
+[0.2.0](https://github.com/tanishdt/work-dashboard/releases/tag/0.2.0)
+
+Open a task from **My Tasks** to edit its linked Markdown note and review when the task was created, last completed, or updated. **Save note** preserves the task’s properties. See [the task workflow](#tasks-every-task-is-a-note).
+
 ## A tour of the dashboard
 
 ### Log a session and see where you stand today
