@@ -153,3 +153,7 @@ For a new release, build and test the plugin, match the release tag to the versi
 MIT licensed.
 
 Maintained by [Tanish Vijay](https://www.tanish.digital/).
+
+## Reuse and attribution
+
+This plugin was created by [Tanish Vijay](https://tanish.digital/). Under the [MIT License](LICENSE), you must retain the original copyright and license notices in all copies or substantial portions of the software. If you publish a fork or build on this plugin, a credit in your README such as “Based on work by Tanish Vijay” is appreciated.
